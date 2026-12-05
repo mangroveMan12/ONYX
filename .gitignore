@@ -1,0 +1,13 @@
+# Python environment and caches (each person makes their own)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Editor / OS files
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Generated output (re-made by the scripts)
+results/

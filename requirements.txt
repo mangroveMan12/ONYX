@@ -1,0 +1,7 @@
+cantera
+numpy
+scipy
+matplotlib
+pyyaml
+pytest
+ezdxf

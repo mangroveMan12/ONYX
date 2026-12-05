@@ -1,0 +1,79 @@
+# engine.yaml — single source of truth for one engine design case
+# Units: SI everywhere (m, kg, s, K, Pa, W) unless a key name says otherwise.
+# `null` = not yet known. Run `python -m ablasim.check engine.yaml` to list what's missing.
+# Values marked "typical" are textbook starting points — replace with your datasheet values.
+
+meta:
+  name: Onyx (SEB carbon fiber ablative engine)
+  revision: A
+  author: Johnny Romero
+  notes: Silica inner liner, CF/epoxy overwrap carries pressure load.
+
+propellants:
+  fuel: IPA               # isopropyl alcohol, C3H8O (mapped to thermo data in stage 1)
+  oxidizer: N2O           # nitrous oxide
+  fuel_temp_K: 298.15
+  oxidizer_temp_K: 293.15 # room-temp self-pressurized N2O tank
+  of_ratio: 4.0           # design point (mass O/F)
+  of_ratio_sweep: [3.0, 4.0]  # range to study in stage 1
+
+operating:
+  chamber_pressure_Pa: 2.413e+6   # 350 psi
+  ambient_pressure_Pa: 101325
+  burn_time_s: 20.0       # team target
+  mass_flow_kg_s: 6.6     # total propellant mass flow (team value)
+  c_star_efficiency: 0.95  # typical first guess for a small engine; tune after hot fire
+
+geometry:
+  source: csv             # "csv" (exported from CAD) or "parametric"
+  csv:
+    path: data/contour.csv  # columns: x_m, r_m  (x = 0 at injector face, r = inner radius)
+  parametric:             # used only if source: parametric
+    throat_radius_m: null
+    chamber_radius_m: null
+    exit_radius_m: null
+    chamber_length_m: null     # cylindrical section
+    convergent_half_angle_deg: 30
+    nozzle_type: rao_bell      # "conical" or "rao_bell"
+    bell_fraction: 0.8
+  stations: 200           # axial points used by the solver
+
+wall:
+  # Layers listed from hot gas side outward.
+  layers:
+    - name: silica liner
+      model: charring_melting_ablator
+      thickness_m: 0.0127      # 0.5 in
+      resin: phenolic          # silica-phenolic (confirmed)
+      resin_mass_fraction: 0.30   # typical silica-phenolic
+      virgin:
+        density_kg_m3: 1700       # typical silica-phenolic
+        conductivity_W_mK: 0.55   # typical, through-thickness
+        specific_heat_J_kgK: 1100 # typical
+      char:
+        density_kg_m3: 1450       # typical
+        conductivity_W_mK: 0.85   # typical
+        specific_heat_J_kgK: 1250 # typical
+      pyrolysis:
+        activation_energy_J_mol: 1.8e+5   # typical phenolic Arrhenius fit
+        pre_exponential_1_s: 1.0e+10
+        heat_of_pyrolysis_J_kg: 1.0e+6
+      silica_melt:
+        melt_temp_K: 1980
+        heat_of_fusion_J_kg: 1.4e+5
+    - name: CF overwrap
+      model: conduction_only
+      thickness_m: 0.001143    # 0.045 in
+      density_kg_m3: 1550         # typical CF/epoxy
+      conductivity_W_mK: 0.6      # typical, through-thickness
+      specific_heat_J_kgK: 1000   # typical
+      resin_Tg_K: 453.15          # 180 C, PLACEHOLDER until the epoxy is chosen; this is the failure limit
+  throat_insert:
+    present: false          # no insert for now
+    material: null          # graphite is the option to evaluate later
+  outer_boundary: adiabatic # "adiabatic" or "convective"
+
+solver:
+  time_step_s: 0.01
+  wall_nodes_per_layer: 40
+  output_dir: results
