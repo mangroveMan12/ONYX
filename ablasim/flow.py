@@ -69,15 +69,6 @@ def flow_profile(x, r, gamma=GAMMA_THROAT):
             "T": T, "p": p, "rho": rho, "a": a, "u": u, "i_t": i_t}
 
 
-if __name__ == "__main__":
-    x, r = load_contour("data/contour.csv")
-    prof = flow_profile(x, r)
-    i_t = prof["i_t"]
-    print(f"throat at x = {x[i_t]*1e3:.1f} mm, r = {r[i_t]*1e3:.2f} mm")
-    print(f"chamber: M = {prof['M'][0]:.3f}, T = {prof['T'][0]:.0f} K")
-    print(f"throat:  M = {prof['M'][i_t]:.3f}, T = {prof['T'][i_t]:.0f} K, p = {prof['p'][i_t]/1e6:.3f} MPa")
-    print(f"exit:    M = {prof['M'][-1]:.3f}, T = {prof['T'][-1]:.0f} K, p = {prof['p'][-1]/1e3:.1f} kPa, u = {prof['u'][-1]:.0f} m/s")
-
 # creates variables that determine ablation and heat flux along the nozzle contour
 def transport(T, MW, gamma, R_gas, Pr_override=None):
     """Return (mu, cp, Pr) for the combustion gas.
@@ -123,3 +114,34 @@ def gas_recovery_temp(T, M, gamma, Pr):
     """T_gas: recovery temperature the gas presents to the wall [K]."""
     r_rec = Pr ** (1.0 / 3.0)          # turbulent recovery factor
     return T * (1.0 + r_rec * 0.5 * (gamma - 1.0) * M**2)
+
+
+R_C_THROAT = 0.0343   # m, mean of the DXF throat arcs (54.6 mm upstream, 13.9 mm downstream)
+
+
+def heat_flux_profile(x, r, T_wall, gamma=GAMMA_THROAT, r_c=R_C_THROAT, Pr_override=None):
+    """Full Stage 2 result: flow state, h_g, T_gas and heat flux q at every station."""
+    prof = flow_profile(x, r, gamma)            # M, T at every x
+    i_t = prof["i_t"]
+    Dt = 2.0 * r[i_t]                           # throat diameter
+
+    mu, cp, Pr = transport(T0, MW, gamma, R_GAS, Pr_override)   # gas properties
+
+    h_g = bartz_h(Dt, r_c, P0, CSTAR * ETA_CSTAR, T0, mu, cp, Pr,
+                  gamma, prof["eps"], prof["M"], T_wall)        # h at every x
+    T_gas = gas_recovery_temp(prof["T"], prof["M"], gamma, Pr)  # T_gas at every x
+    q = h_g * (T_gas - T_wall)                                  # the one equation
+
+    prof.update({"h_g": h_g, "T_gas": T_gas, "q": q, "T_wall": T_wall,
+                 "mu": mu, "cp": cp, "Pr": Pr, "Dt": Dt})
+    return prof
+
+
+if __name__ == "__main__":
+    x, r = load_contour("data/contour.csv")
+    prof = heat_flux_profile(x, r, T_wall=300.0)
+    i_t = prof["i_t"]
+    print(f"throat at x = {x[i_t]*1e3:.1f} mm, r = {r[i_t]*1e3:.2f} mm")
+    print(f"chamber: M = {prof['M'][0]:.3f}, T = {prof['T'][0]:.0f} K, q = {prof['q'][0]/1e6:.1f} MW/m2")
+    print(f"throat:  M = {prof['M'][i_t]:.3f}, T = {prof['T'][i_t]:.0f} K, h_g = {prof['h_g'][i_t]:.0f} W/m2K, q = {prof['q'][i_t]/1e6:.1f} MW/m2")
+    print(f"exit:    M = {prof['M'][-1]:.3f}, T = {prof['T'][-1]:.0f} K, q = {prof['q'][-1]/1e6:.1f} MW/m2")
