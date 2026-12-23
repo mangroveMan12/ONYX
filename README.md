@@ -1,8 +1,4 @@
-# ONYX
-
-Tools for calculating integral phenomena for space flight.
-
-## ablasim
+# ablasim
 
 Quasi-1D simulator for ablative-lined rocket engines: thermochemistry → nozzle flow and Bartz heat flux → layered wall conduction → pyrolysis, silica melt and surface recession, with the contour updated every time step. Built for the Space Enterprise at Berkeley silica-lined, CF-overwrapped engine.
 
@@ -61,3 +57,41 @@ python scripts/stage1.py engine.yaml
 Shifting-equilibrium chamber + nozzle with Cantera and NASA Glenn thermo data (same data as CEA/RPA). Liquid propellant enthalpies: IPA via heat of vaporization, LOX at CEA's O2(L) reference, N2O via the ESDU 91022 saturated-liquid correlation.
 
 Validation vs e3final RPA (IPA/LOX, O/F 1.9, 300 psi, eps 6.43): Tc, c*, throat and exit state, Isp (SL and vac), isentropic exponent and MW all within 0.11%.
+
+## Stage 2: nozzle flow and heat flux
+
+`ablasim/flow.py` reads the contour, solves the area–Mach relation (subsonic before the throat, supersonic after), and gets T, p, ρ and velocity at every station from isentropic relations. Gas-side heat transfer uses the Bartz correlation with the σ correction and the recovery temperature. At the Onyx throat with a 300 K wall: h_g ≈ 8.4 kW/(m²·K), q ≈ 21.8 MW/m².
+
+## Stage 3: wall temperatures
+
+`ablasim/wall.py` solves 1D transient conduction through each wall station: silica-phenolic liner, then the CF/epoxy overwrap, with an insulated back face (the engine sits inside the body tube). Implicit finite-volume scheme, so it is stable for any time step. Gas heating is coupled implicitly at the surface. Liner conductivity varies with temperature (`data/k_silica_wang2024.csv`, from Wang et al., *Compos. Sci. Technol.* 256, 2024). Checked against the semi-infinite constant-flux analytic solution and an energy-conservation test.
+
+![Wall temperature map](docs/stage3_wall_map.png)
+
+## Stage 4: ablation and recession
+
+The surface is capped at the silica melt temperature (1980 K). Any gas heat the wall can't conduct away melts liner at a rate set by the effective heat of ablation H_abl, and the grid recedes each step. A blowing correction cuts h_g using the gas given off by the ablating liner. Burn-through is detected and reported.
+
+```bash
+python scripts/stage4_engine.py     # recession + peak bondline T along the whole engine
+python scripts/stage4_blowing.py    # throat recession with vs without blowing
+```
+
+![Recession and bondline temperature along Onyx](docs/stage4_engine.png)
+
+**What it shows for Onyx (20 s burn, H_abl = 5 MJ/kg):**
+- Chamber loses ~2 mm and the nozzle exit under 1 mm: safe, with margin.
+- The throat loses ~9.3 of 12.7 mm, and the bondline there peaks around 710 K, well above the 180 °C epoxy limit. The problem zone is only about x = 185–230 mm, which points to a local graphite throat insert or a thicker liner in that zone.
+- Blowing only reduces throat recession by ~2% here.
+
+**Limitations (honest list):**
+- H_abl is the biggest unknown. Burn-through time ranges from ~7 s to survival across 0.5–10 MJ/kg. It needs to come from hot-fire data (Stage 5).
+- Each station is solved on its own (no axial conduction), and throat growth is not yet fed back into chamber pressure.
+- Constant γ and Eucken Prandtl number in Bartz (Pr is ~25% high vs RPA).
+
+## Tests
+
+```bash
+python -m pytest tests
+```
+Thermochemistry vs RPA, area–Mach and isentropic relations, Bartz/heat flux, the wall solver vs the analytic solution, energy conservation, ablation, burn-through, k(T) and blowing.
